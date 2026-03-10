@@ -1,7 +1,14 @@
+# Environment file (database password)
+Backend/.env
+
+# Next.js files
+Frontend/.next
+
+# Node modules
 node_modules/
-.env
-.env.local
-.next/
+
+# Python cache
 __pycache__/
-*.pyc
-venv/
+
+# VS Code settings
+.vscode/

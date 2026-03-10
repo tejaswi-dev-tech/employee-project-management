@@ -1,125 +1,136 @@
 from fastapi import APIRouter
 from database import get_connection
 from schemas import Employee
-
+ 
 router = APIRouter(prefix="/employees", tags=["Employees"])
-
-
-@router.get("/")
-def fetch_employees():
-
-    connection = get_connection()
-    cur = connection.cursor()
-
-    cur.execute("SELECT * FROM employees")
-    records = cur.fetchall()
-
-    result = []
-
-    for item in records:
-
-        employee_data = {
-            "id": str(item.id),
-            "empNo": item.emp_no,
-            "name": item.name,
-            "fatherName": item.father_name,
-            "gender": item.gender,
-            "type": item.type,
-            "joiningDate": str(item.joining_date) if item.joining_date else "",
-            "email": item.email,
-            "mobile": item.mobile,
-            "dob": str(item.dob) if item.dob else "",
-            "picture": item.picture if item.picture else ""
-        }
-
-        result.append(employee_data)
-
-    connection.close()
-
-    return result
-
-
+ 
+ 
 @router.post("/")
-def add_employee(employee: Employee):
-
-    connection = get_connection()
-    cur = connection.cursor()
-
-    insert_query = """
-        INSERT INTO employees
-        (emp_no, name, father_name, gender, type, joining_date, email, mobile, dob, picture)
-        VALUES (?,?,?,?,?,?,?,?,?,?)
-    """
-
-    cur.execute(
-        insert_query,
-        employee.empNo,
-        employee.name,
-        employee.fatherName,
-        employee.gender,
-        employee.type,
-        employee.joiningDate,
-        employee.email,
-        employee.mobile,
-        employee.dob,
-        employee.picture
-    )
-
-    connection.commit()
-    connection.close()
-
-    return {"message": "Employee created"}
-
+def add_employees(emp: Employee):
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute(
+            """
+            INSERT INTO employees
+            (emp_no, name, father_name, gender, type, joining_date, email, mobile, dob, picture)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """,
+            (
+                emp.empNo,
+                emp.name,
+                emp.fatherName or None,
+                emp.gender or None,
+                emp.type or None,
+                emp.joiningDate or None,
+                emp.email,
+                emp.mobile or None,
+                emp.dob or None,
+                emp.picture or None
+            )
+        )
+ 
+        conn.commit()
+        conn.close()
+ 
+        return {"message": "Employee created"}
+ 
+    except Exception as e:
+        return {"error": str(e)}
+ 
+ 
+@router.get("/")
+def get_employees():
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute("SELECT * FROM employees")
+        rows = cursor.fetchall()
+ 
+        employees = []
+ 
+        for row in rows:
+            employees.append({
+                "id": str(row[0]),
+                "empNo": row[1],
+                "name": row[2],
+                "fatherName": row[3],
+                "gender": row[4],
+                "type": row[5],
+                "joiningDate": str(row[6]) if row[6] else "",
+                "email": row[7],
+                "mobile": row[8],
+                "dob": str(row[9]) if row[9] else "",
+                "picture": row[10] or "",
+                "createdAt": str(row[11]) if row[11] else "",
+                "updatedAt": str(row[12]) if row[12] else ""
+            })
+ 
+        conn.close()
+        return employees
+ 
+    except Exception as e:
+        return {"error": str(e)}
+ 
 @router.put("/{id}")
 def update_employee(id: str, emp: Employee):
-
-    connection = get_connection()
-    cur = connection.cursor()
-
-    cur.execute("""
-        UPDATE employees
-        SET emp_no=?,
-            name=?,
-            father_name=?,
-            gender=?,
-            type=?,
-            joining_date=?,
-            email=?,
-            mobile=?,
-            dob=?,
-            picture=?
-        WHERE id=?
-    """,
-        emp.empNo,
-        emp.name,
-        emp.fatherName,
-        emp.gender,
-        emp.type,
-        emp.joiningDate,
-        emp.email,
-        emp.mobile,
-        emp.dob,
-        emp.picture,
-        id
-    )
-
-    connection.commit()
-    connection.close()
-
-    return {"message": "Employee updated"}
-
-
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute(
+            """
+            UPDATE employees
+            SET emp_no=%s,
+                name=%s,
+                father_name=%s,
+                gender=%s,
+                type=%s,
+                joining_date=%s,
+                email=%s,
+                mobile=%s,
+                dob=%s,
+                picture=%s
+            WHERE id=%s
+            """,
+            (
+                emp.empNo,
+                emp.name,
+                emp.fatherName or None,
+                emp.gender or None,
+                emp.type or None,
+                emp.joiningDate or None,
+                emp.email,
+                emp.mobile or None,
+                emp.dob or None,
+                emp.picture or None,
+                id
+            )
+        )
+ 
+        conn.commit()
+        conn.close()
+ 
+        return {"message": "Employee updated"}
+ 
+    except Exception as e:
+        return {"error": str(e)}
+ 
+ 
 @router.delete("/{id}")
-def remove_employee(id: str):
-
-    connection = get_connection()
-    cur = connection.cursor()
-
-    delete_query = "DELETE FROM employees WHERE id=?"
-
-    cur.execute(delete_query, id)
-
-    connection.commit()
-    connection.close()
-
-    return {"message": "Employee deleted"}
+def delete_employee(id: str):
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute("DELETE FROM employees WHERE id=%s", (id,))
+ 
+        conn.commit()
+        conn.close()
+ 
+        return {"message": "Employee deleted"}
+ 
+    except Exception as e:
+        return {"error": str(e)}

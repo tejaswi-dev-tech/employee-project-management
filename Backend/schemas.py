@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from typing import List, Optional
-
+ 
 class Employee(BaseModel):
     id: Optional[str] = None
     empNo: str
@@ -13,8 +13,8 @@ class Employee(BaseModel):
     mobile: Optional[str] = ""
     dob: Optional[str] = ""
     picture: Optional[str] = ""
-
-
+ 
+ 
 class Project(BaseModel):
     id: Optional[str] = None
     projectId: str
@@ -22,3 +22,4 @@ class Project(BaseModel):
     description: Optional[str] = ""
     status: Optional[str] = "Active"
     employees: List[str] = []
+ 

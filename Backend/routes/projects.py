@@ -1,143 +1,171 @@
 from fastapi import APIRouter
 from database import get_connection
 from schemas import Project
-
+ 
 router = APIRouter(prefix="/projects", tags=["Projects"])
-
-
-@router.get("/")
-def fetch_projects():
-
-    connection = get_connection()
-    cur = connection.cursor()
-
-    query = """
-        SELECT p.id, p.project_id, p.name, p.description, p.status, e.name
-        FROM projects p
-        LEFT JOIN project_employees pe ON p.id = pe.project_id
-        LEFT JOIN employees e ON pe.employee_id = e.id
-    """
-
-    cur.execute(query)
-    records = cur.fetchall()
-
-    project_map = {}
-
-    for record in records:
-
-        project_key = str(record[0])
-
-        if project_key not in project_map:
-
-            project_map[project_key] = {
-                "id": project_key,
-                "projectId": record[1],
-                "name": record[2],
-                "description": record[3],
-                "status": record[4],
-                "employees": []
-            }
-
-        employee_name = record[5]
-
-        if employee_name:
-            project_map[project_key]["employees"].append(employee_name)
-
-    connection.close()
-
-    return list(project_map.values())
-
-
+ 
+ 
 @router.post("/")
-def add_project(project: Project):
-
-    connection = get_connection()
-    cur = connection.cursor()
-
-    insert_project_query = """
-        INSERT INTO projects (project_id, name, description, status)
-        VALUES (?,?,?,?)
-    """
-
-    cur.execute(
-        insert_project_query,
-        project.projectId,
-        project.name,
-        project.description,
-        project.status
-    )
-
-    cur.execute("SELECT id FROM projects WHERE project_id=?", project.projectId)
-    new_project_id = cur.fetchone()[0]
-
-    for employee_name in project.employees:
-
-        cur.execute("SELECT id FROM employees WHERE name=?", employee_name)
-        employee_record = cur.fetchone()
-
-        if employee_record:
-            cur.execute(
-                "INSERT INTO project_employees (project_id, employee_id) VALUES (?,?)",
-                new_project_id,
-                employee_record[0]
+def create_project(project: Project):
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute(
+            """
+            INSERT INTO projects (project_id, name, description, status)
+            VALUES (%s,%s,%s,%s)
+            RETURNING id
+            """,
+            (
+                project.projectId,
+                project.name,
+                project.description or None,
+                project.status
             )
-
-    connection.commit()
-    connection.close()
-
-    return {"message": "Project created"}
-
+        )
+ 
+        project_id = cursor.fetchone()[0]
+ 
+        for emp_name in project.employees:
+            cursor.execute(
+                "SELECT id FROM employees WHERE name=%s",
+                (emp_name,)
+            )
+ 
+            emp = cursor.fetchone()
+ 
+            if emp:
+                cursor.execute(
+                    """
+                    INSERT INTO project_assignments (project_id, employee_id)
+                    VALUES (%s,%s)
+                    """,
+                    (project_id, emp[0])
+                )
+ 
+        conn.commit()
+        conn.close()
+ 
+        return {"message": "Project created"}
+ 
+    except Exception as e:
+        return {"error": str(e)}
+ 
+ 
+@router.get("/")
+def get_projects():
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute(
+            """
+            SELECT p.id, p.project_id, p.name, p.description, p.status, e.name
+            FROM projects p
+            LEFT JOIN project_assignments pe ON p.id = pe.project_id
+            LEFT JOIN employees e ON pe.employee_id = e.id
+            """
+        )
+ 
+        rows = cursor.fetchall()
+ 
+        projects = {}
+ 
+        for row in rows:
+            pid = str(row[0])
+ 
+            if pid not in projects:
+                projects[pid] = {
+                    "id": pid,
+                    "projectId": row[1],
+                    "name": row[2],
+                    "description": row[3],
+                    "status": row[4],
+                    "employees": []
+                }
+ 
+            if row[5]:
+                projects[pid]["employees"].append(row[5])
+ 
+        conn.close()
+        return list(projects.values())
+ 
+    except Exception as e:
+        return {"error": str(e)}
+ 
+ 
 @router.put("/{id}")
 def update_project(id: str, project: Project):
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        UPDATE projects
-        SET project_id=?,
-            name=?,
-            description=?,
-            status=?
-        WHERE id=?
-    """,
-        project.projectId,
-        project.name,
-        project.description,
-        project.status,
-        id
-    )
-
-    # remove old assignments
-    cursor.execute("DELETE FROM project_employees WHERE project_id=?", id)
-
-    # add new assignments
-    for emp_name in project.employees:
-
-        cursor.execute("SELECT id FROM employees WHERE name=?", emp_name)
-        emp = cursor.fetchone()
-
-        if emp:
-            cursor.execute(
-                "INSERT INTO project_employees (project_id,employee_id) VALUES (?,?)",
-                id,
-                emp[0]
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute(
+            """
+            UPDATE projects
+            SET project_id=%s,
+                name=%s,
+                description=%s,
+                status=%s
+            WHERE id=%s
+            """,
+            (
+                project.projectId,
+                project.name,
+                project.description or None,
+                project.status,
+                id
             )
-
-    conn.commit()
-    conn.close()
-
-    return {"message": "Project updated"}
-
+        )
+ 
+        cursor.execute(
+            "DELETE FROM project_assignments WHERE project_id=%s",
+            (id,)
+        )
+ 
+        for emp_name in project.employees:
+            cursor.execute(
+                "SELECT id FROM employees WHERE name=%s",
+                (emp_name,)
+            )
+ 
+            emp = cursor.fetchone()
+ 
+            if emp:
+                cursor.execute(
+                    """
+                    INSERT INTO project_assignments (project_id, employee_id)
+                    VALUES (%s,%s)
+                    """,
+                    (id, emp[0])
+                )
+ 
+        conn.commit()
+        conn.close()
+ 
+        return {"message": "Project updated"}
+ 
+    except Exception as e:
+        return {"error": str(e)}
+ 
+ 
 @router.delete("/{id}")
 def delete_project(id: str):
-
-    connection = get_connection()
-    cur = connection.cursor()
-
-    cur.execute("DELETE FROM projects WHERE id=?", id)
-
-    connection.commit()
-    connection.close()
-
-    return {"message": "Project deleted"}
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+ 
+        cursor.execute(
+            "DELETE FROM projects WHERE id=%s",
+            (id,)
+        )
+ 
+        conn.commit()
+        conn.close()
+ 
+        return {"message": "Project deleted"}
+ 
+    except Exception as e:
+        return {"error": str(e)}
+ 
